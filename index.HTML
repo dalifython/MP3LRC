@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LRC 싱크 가사 제작기</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        .active-lyric {
+            background-color: #f0fdf4;
+            border-left: 4px solid #22c55e;
+        }
+        .synced-line {
+            color: #16a34a;
+            font-weight: 600;
+        }
+        custom-scroll::-webkit-scrollbar {
+            width: 6px;
+        }
+        custom-scroll::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 10px;
+        }
+        .extraction-badge {
+            animation: fadeIn 0.5s ease-out;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(-5px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .time-input {
+            width: 80px;
+            background: white;
+            border: 1px solid #cbd5e1;
+            border-radius: 4px;
+            padding: 0 4px;
+            font-family: monospace;
+            font-size: 10px;
+            text-align: center;
+        }
+    </style>
+</head>
+<body class="bg-slate-50 min-h-screen font-sans text-slate-900">
+
+    <div class="max-w-4xl mx-auto p-4 md:p-8">
+        <header class="mb-8 text-center">
+            <h1 class="text-3xl font-bold text-slate-800 mb-2">LRC 싱크 가사 제작기</h1>
+            <p class="text-slate-500">MP3를 업로드하고 음악에 맞춰 가사 싱크를 찍어보세요.</p>
+        </header>
+
+        <main class="grid grid-cols-1 md:grid-cols-2 gap-8">
+            <!-- Left: Controls and Settings -->
+            <div class="space-y-6">
+                <!-- File Upload -->
+                <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
+                    <label class="block text-sm font-semibold text-slate-700 mb-2">1. 오디오 파일 업로드 (.mp3)</label>
+                    <input type="file" id="audioInput" accept="audio/mp3,audio/*" class="block w-full text-sm text-slate-500 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100 cursor-pointer" />
+                    
+                    <div id="extractionStatus" class="mt-3 hidden">
+                        <span class="extraction-badge inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-800">
+                            ✨ MP3에서 가사를 성공적으로 추출했습니다!
+                        </span>
+                    </div>
+
+                    <div id="playerContainer" class="mt-6 hidden">
+                        <audio id="audioPlayer" controls class="w-full"></audio>
+                    </div>
+                </div>
+
+                <!-- Lyric Input -->
+                <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
+                    <label class="block text-sm font-semibold text-slate-700 mb-2">2. 전체 가사 붙여넣기</label>
+                    <textarea id="rawLyrics" rows="10" placeholder="여기에 가사를 줄 단위로 입력하세요... (MP3에 가사가 있으면 자동으로 입력됩니다)" class="w-full p-4 text-sm border border-slate-200 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none transition-all"></textarea>
+                    <button id="loadLyricsBtn" class="mt-3 w-full bg-slate-800 text-white py-2 rounded-lg font-medium hover:bg-slate-700 transition-colors">가사 불러오기</button>
+                </div>
+
+                <!-- Shortcut Guide -->
+                <div class="bg-indigo-50 p-4 rounded-xl border border-indigo-100">
+                    <h3 class="text-indigo-800 font-bold text-sm mb-2">단축키 가이드</h3>
+                    <ul class="text-xs text-indigo-700 space-y-1">
+                        <li>• <strong>Enter / Space</strong>: 현재 재생 시간에 싱크 찍기</li>
+                        <li>• <strong>방향키 상/하</strong>: 가사 줄 선택 이동</li>
+                        <li>• <strong>방향키 좌/우</strong>: 5초 앞/뒤 이동</li>
+                    </ul>
+                </div>
+            </div>
+
+            <!-- Right: Sync Work Area -->
+            <div class="bg-white rounded-2xl shadow-sm border border-slate-200 flex flex-col h-[600px]">
+                <div class="p-4 border-b border-slate-100 flex justify-between items-center bg-slate-50 rounded-t-2xl">
+                    <h2 class="font-bold text-slate-800">싱크 작업실</h2>
+                    <div class="flex gap-2">
+                        <button id="resetAllBtn" class="text-slate-400 hover:text-red-500 text-xs font-medium transition-colors">전체 초기화</button>
+                        <button id="downloadBtn" class="bg-green-600 text-white px-4 py-1.5 rounded-lg text-sm font-bold hover:bg-green-700 disabled:opacity-50" disabled>LRC 다운로드</button>
+                    </div>
+                </div>
+                
+                <div id="syncList" class="flex-1 overflow-y-auto p-2 custom-scroll bg-slate-50/50">
+                    <div class="h-full flex items-center justify-center text-slate-400 text-sm text-center px-8">
+                        가사를 입력하고 '가사 불러오기' 버튼을 눌러주세요.
+                    </div>
+                </div>
+
+                <div class="p-4 border-t border-slate-100 bg-white rounded-b-2xl">
+                    <button id="hitSyncBtn" class="w-full bg-indigo-600 text-white py-4 rounded-xl font-bold text-lg shadow-lg shadow-indigo-200 hover:bg-indigo-700 active:scale-[0.98] transition-all">
+                        지금 이 가사! (Enter)
+                    </button>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <script>
+        const audioInput = document.getElementById('audioInput');
+        const audioPlayer = document.getElementById('audioPlayer');
+        const rawLyrics = document.getElementById('rawLyrics');
+        const loadLyricsBtn = document.getElementById('loadLyricsBtn');
+        const syncList = document.getElementById('syncList');
+        const hitSyncBtn = document.getElementById('hitSyncBtn');
+        const downloadBtn = document.getElementById('downloadBtn');
+        const resetAllBtn = document.getElementById('resetAllBtn');
+        const playerContainer = document.getElementById('playerContainer');
+        const extractionStatus = document.getElementById('extractionStatus');
+
+        let lyricsData = [];
+        let currentIndex = 0;
+
+        audioInput.addEventListener('change', async (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+
+            const url = URL.createObjectURL(file);
+            audioPlayer.src = url;
+            playerContainer.classList.remove('hidden');
+            extractionStatus.classList.add('hidden');
+
+            try {
+                const extractedLyrics = await extractLyricsFromMp3(file);
+                if (extractedLyrics && extractedLyrics.trim().length > 0) {
+                    rawLyrics.value = extractedLyrics;
+                    extractionStatus.classList.remove('hidden');
+                    loadLyricsBtn.classList.add('ring-2', 'ring-indigo-500');
+                }
+            } catch (err) {
+                console.error("Extraction error:", err);
+            }
+        });
+
+        async function extractLyricsFromMp3(file) {
+            const buffer = await file.arrayBuffer();
+            const view = new DataView(buffer);
+            if (view.getUint8(0) !== 0x49 || view.getUint8(1) !== 0x44 || view.getUint8(2) !== 0x33) return null;
+
+            let offset = 10;
+            const tagSize = readSyncSafeInt(view, 6);
+            while (offset < tagSize + 10) {
+                if (offset + 10 > buffer.byteLength) break;
+                let frameID = "";
+                for (let i = 0; i < 4; i++) frameID += String.fromCharCode(view.getUint8(offset + i));
+                if (!/[A-Z0-9]{4}/.test(frameID)) break;
+
+                const frameSize = view.getUint32(offset + 4);
+                const frameEnd = offset + 10 + frameSize;
+
+                if (frameID === "USLT") {
+                    const encodingByte = view.getUint8(offset + 10);
+                    const contentOffset = offset + 14; 
+                    const data = new Uint8Array(buffer.slice(contentOffset, frameEnd));
+                    let decodedText = "";
+                    try {
+                        if (encodingByte === 0x01) decodedText = new TextDecoder('utf-16').decode(data);
+                        else if (encodingByte === 0x02) decodedText = new TextDecoder('utf-16be').decode(data);
+                        else if (encodingByte === 0x03) decodedText = new TextDecoder('utf-8').decode(data);
+                        else {
+                            const eucKrText = new TextDecoder('euc-kr').decode(data);
+                            decodedText = eucKrText.includes('') ? new TextDecoder('iso-8859-1').decode(data) : eucKrText;
+                        }
+                    } catch (e) { decodedText = new TextDecoder('iso-8859-1').decode(data); }
+
+                    const splitPoint = decodedText.indexOf('\0');
+                    return (splitPoint !== -1 ? decodedText.substring(splitPoint + 1) : decodedText).trim();
+                }
+                if (frameSize <= 0) break;
+                offset = frameEnd;
+            }
+            return null;
+        }
+
+        function readSyncSafeInt(view, offset) {
+            return (view.getUint8(offset) << 21) | (view.getUint8(offset + 1) << 14) | (view.getUint8(offset + 2) << 7) | (view.getUint8(offset + 3));
+        }
+
+        loadLyricsBtn.addEventListener('click', () => {
+            const lines = rawLyrics.value.split('\n').filter(l => l.trim() !== '');
+            if (lines.length === 0) return;
+            lyricsData = lines.map(text => ({ text, time: null }));
+            renderSyncList();
+            currentIndex = 0;
+            updateActiveLine();
+            downloadBtn.disabled = false;
+        });
+
+        resetAllBtn.addEventListener('click', () => {
+            if (!confirm('모든 타임스탬프를 지우고 처음부터 다시 시작할까요?')) return;
+            lyricsData.forEach(item => item.time = null);
+            currentIndex = 0;
+            renderSyncList();
+            updateActiveLine();
+        });
+
+        function renderSyncList() {
+            syncList.innerHTML = '';
+            lyricsData.forEach((item, index) => {
+                const div = document.createElement('div');
+                div.className = `p-3 mb-1 rounded-lg cursor-pointer transition-all border border-transparent hover:border-slate-200 flex items-center gap-3 group relative`;
+                div.id = `line-${index}`;
+                
+                // Time Display/Input
+                const timeContainer = document.createElement('div');
+                timeContainer.className = "min-w-[80px] flex justify-center";
+                
+                const timeSpan = document.createElement('span');
+                timeSpan.className = `text-[10px] font-mono px-2 py-0.5 rounded bg-slate-200 text-slate-600 cursor-edit hover:bg-slate-300`;
+                timeSpan.innerText = item.time !== null ? formatTime(item.time) : '--:--.--';
+                
+                // 수동 수정 기능
+                timeSpan.onclick = (e) => {
+                    e.stopPropagation();
+                    const input = document.createElement('input');
+                    input.type = 'text';
+                    input.className = 'time-input';
+                    input.value = timeSpan.innerText;
+                    timeContainer.innerHTML = '';
+                    timeContainer.appendChild(input);
+                    input.focus();
+                    
+                    input.onblur = () => finalizeTimeEdit(index, input.value, timeContainer);
+                    input.onkeydown = (ke) => {
+                        if (ke.key === 'Enter') finalizeTimeEdit(index, input.value, timeContainer);
+                    };
+                };
+
+                const textSpan = document.createElement('span');
+                textSpan.className = `text-sm flex-1 break-all ${item.time !== null ? 'synced-line' : 'text-slate-600'}`;
+                textSpan.innerText = item.text;
+
+                // 개별 삭제 버튼
+                const deleteBtn = document.createElement('button');
+                deleteBtn.className = "opacity-0 group-hover:opacity-100 text-slate-300 hover:text-red-500 p-1 transition-all";
+                deleteBtn.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 256 256"><path d="M205.66,194.34a8,8,0,0,1-11.32,11.32L128,139.31,61.66,205.66a8,8,0,0,1-11.32-11.32L116.69,128,50.34,61.66A8,8,0,0,1,61.66,50.34L128,116.69l66.34-66.35a8,8,0,0,1,11.32,11.32L139.31,128Z"></path></svg>';
+                deleteBtn.onclick = (e) => {
+                    e.stopPropagation();
+                    item.time = null;
+                    renderSyncList();
+                    updateActiveLine();
+                };
+
+                timeContainer.appendChild(timeSpan);
+                div.appendChild(timeContainer);
+                div.appendChild(textSpan);
+                div.appendChild(deleteBtn);
+
+                div.onclick = () => {
+                    currentIndex = index;
+                    if (item.time !== null) audioPlayer.currentTime = item.time;
+                    updateActiveLine();
+                };
+
+                syncList.appendChild(div);
+            });
+        }
+
+        // 수동 입력 값 검증 및 저장
+        function finalizeTimeEdit(index, value, container) {
+            const regex = /^(\d{2}):(\d{2})\.(\d{2})$/;
+            const match = value.match(regex);
+            
+            if (match) {
+                const mins = parseInt(match[1]);
+                const secs = parseInt(match[2]);
+                const ms = parseInt(match[3]) / 100;
+                lyricsData[index].time = (mins * 60) + secs + ms;
+            } else if (value === '--:--.--') {
+                lyricsData[index].time = null;
+            }
+            
+            renderSyncList();
+            updateActiveLine();
+        }
+
+        function recordSync() {
+            if (lyricsData.length === 0 || currentIndex >= lyricsData.length) return;
+            const now = audioPlayer.currentTime;
+            lyricsData[currentIndex].time = now;
+            
+            renderSyncList(); // 리스트 전체 갱신하여 인덱스 유지
+
+            if (currentIndex < lyricsData.length - 1) {
+                currentIndex++;
+                updateActiveLine();
+            }
+        }
+
+        function updateActiveLine() {
+            document.querySelectorAll('.active-lyric').forEach(el => el.classList.remove('active-lyric'));
+            const activeEl = document.getElementById(`line-${currentIndex}`);
+            if (activeEl) {
+                activeEl.classList.add('active-lyric');
+                activeEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }
+        }
+
+        function formatTime(seconds) {
+            const min = Math.floor(seconds / 60);
+            const sec = Math.floor(seconds % 60);
+            const ms = Math.floor((seconds % 1) * 100);
+            return `${String(min).padStart(2, '0')}:${String(sec).padStart(2, '0')}.${String(ms).padStart(2, '0')}`;
+        }
+
+        hitSyncBtn.addEventListener('click', recordSync);
+
+        window.addEventListener('keydown', (e) => {
+            if (e.target.tagName === 'TEXTAREA' || e.target.tagName === 'INPUT') return;
+            if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                if (audioPlayer.paused) audioPlayer.play();
+                recordSync();
+            } else if (e.key === 'ArrowUp') {
+                e.preventDefault();
+                if (currentIndex > 0) { currentIndex--; updateActiveLine(); }
+            } else if (e.key === 'ArrowDown') {
+                e.preventDefault();
+                if (currentIndex < lyricsData.length - 1) { currentIndex++; updateActiveLine(); }
+            } else if (e.key === 'ArrowLeft') { audioPlayer.currentTime -= 5;
+            } else if (e.key === 'ArrowRight') { audioPlayer.currentTime += 5; }
+        });
+
+        downloadBtn.addEventListener('click', () => {
+            let lrcContent = "[ti:Sync Lyrics]\n[tool:LRC-Maker-App]\n";
+            lyricsData.forEach(item => {
+                const timestamp = item.time !== null ? `[${formatTime(item.time)}]` : "[00:00.00]";
+                lrcContent += `${timestamp}${item.text}\n`;
+            });
+            const blob = new Blob([lrcContent], { type: 'text/plain' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = "lyrics.lrc";
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+        });
+    </script>
+</body>
+</html>
